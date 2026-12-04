@@ -178,7 +178,6 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
-// اختبار الاتصال
 try {
   await setDoc(doc(db, "connection_test", "status"), {
     connected: true,
@@ -190,8 +189,5 @@ try {
   console.error("Firebase connection failed:", error);
 }
 </script>
-</body>
-</html>
-
 </body>
 </html>
