@@ -200,7 +200,7 @@ input[type="date"]{color:var(--ink);background:#202a39;border:1px solid var(--ed
       <div class="line-chart-scroll" id="lineChartScroll" tabindex="0" aria-label="مخطط تقدّم قابل للسحب أفقياً">
         <div id="progressLineChart"></div>
       </div>
-      <div class="chart-hint">اسحب المخطط أفقياً لاستعراض الأسابيع والأيام السابقة.</div>
+      <div class="chart-hint">القيم على المحور العمودي تمثل مقدار الإنجاز الفعلي لكل مسار. اسحب أفقياً لاستعراض الأيام والأسابيع السابقة.</div>
     </div>
     <div class="status-line" id="saveStatus" role="status" aria-live="polite">جارٍ الاتصال بقاعدة البيانات...</div>
   </section>
@@ -384,12 +384,17 @@ function renderWeekChart(records, now) {
 
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="مخطط خطي لمسارات الإنجاز اليومية">`);
 
-  // خطوط مستويات الإنجاز على المحور العمودي.
-  [0, .25, .5, .75, 1].forEach(value => {
-    const y = yAt(value);
+  // مستويات المحور مشتقة من أصغر قيمة ممكنة لعلامة إنجاز في أي مسار.
+  // تظهر كقيم فعلية: 0، 0.25، 0.5، 0.75، 1 بدلاً من نسب مئوية عامة.
+  const axisStep = 0.25;
+  for (let value = 0; value <= 1.0001; value += axisStep) {
+    const rounded = Math.round(value * 100) / 100;
+    const y = yAt(rounded);
+    const label = rounded === 0 ? "0" : rounded === 1 ? "1" : String(rounded);
     parts.push(`<line class="chart-grid" x1="${left}" y1="${y}" x2="${width-right}" y2="${y}"/>`);
-    parts.push(`<text class="chart-axis" x="${left-10}" y="${y+4}" text-anchor="end">${Math.round(value*100)}%</text>`);
-  });
+    parts.push(`<text class="chart-axis" x="${left-10}" y="${y+4}" text-anchor="end">${label}</text>`);
+  }
+  parts.push(`<text class="chart-axis" x="${left-8}" y="${top-9}" text-anchor="end">القيمة</text>`);
 
   for (let i = 0; i < dayCount; i++) {
     const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
@@ -408,15 +413,24 @@ function renderWeekChart(records, now) {
     for (let i = 0; i < dayCount; i++) {
       const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
       const key = localDateString(day);
-      const completedForDay = (recordMap.get(key) || {}).completed || {};
+      let completedForDay = (recordMap.get(key) || {}).completed || {};
+      // استخدم حالة المربعات الحالية مباشرة لليوم، حتى لا يتأخر طرف الخط عن آخر علامة صح.
+      if (key === today) completedForDay = completed;
       const done = track.ids.filter(id => completedForDay[id] === true).length;
       const value = done / track.ids.length;
-      points.push([xAt(i), yAt(value)]);
+      points.push([xAt(i), yAt(value), value, key]);
     }
     const path = points.map((point, index) => `${index === 0 ? "M" : "L"} ${point[0]} ${point[1]}`).join(" ");
     parts.push(`<path class="chart-series" stroke="${track.color}" d="${path}"/>`);
-    points.forEach(point => {
-      parts.push(`<circle class="chart-point" cx="${point[0]}" cy="${point[1]}" r="3.5" fill="${track.color}"/>`);
+    // نقاط الأيام عادية، أما نقطة اليوم الأخير فتُبرز ويقف عندها الخط دون سهم أو امتداد للصفر.
+    points.forEach((point, index) => {
+      const isLast = index === points.length - 1;
+      const radius = isLast ? 6 : 3.2;
+      parts.push(`<circle class="chart-point" cx="${point[0]}" cy="${point[1]}" r="${radius}" fill="${track.color}"/>`);
+      if (isLast) {
+        parts.push(`<circle cx="${point[0]}" cy="${point[1]}" r="10" fill="none" stroke="${track.color}" stroke-opacity=".38" stroke-width="2"/>`);
+        parts.push(`<text class="chart-date" x="${point[0]}" y="${point[1]-14}" text-anchor="middle" fill="${track.color}">${point[2].toFixed(2).replace(/0+$/,"").replace(/\.$/,"")}</text>`);
+      }
     });
   });
 
