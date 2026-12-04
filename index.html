@@ -97,43 +97,6 @@ h2{font-size:20px;margin:0;font-weight:600}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
-  
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-
-  import {
-    getFirestore,
-    doc,
-    setDoc,
-    serverTimestamp
-  } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-
-  const firebaseConfig = {
-    apiKey: "AIzaSyAbqEvfTbjYQAQzvU0twDWth4xsPhMPceM",
-    authDomain: "masahat-barnamg.firebaseapp.com",
-    projectId: "masahat-barnamg",
-    storageBucket: "masahat-barnamg.firebasestorage.app",
-    messagingSenderId: "355031907859",
-    appId: "1:355031907859:web:19d85ebad01f75a29489e6",
-    measurementId: "G-0F69L5CDQ4"
-  };
-
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-
-  // اختبار الاتصال بقاعدة البيانات
-  try {
-    await setDoc(doc(db, "connection_test", "status"), {
-      connected: true,
-      checkedAt: serverTimestamp()
-    });
-
-    console.log("Firebase connected successfully!");
-  } catch (error) {
-    console.error("Firebase connection failed:", error);
-  }
-</script>
-
 <body>
 <main class="page">
   <header class="top">
@@ -180,10 +143,55 @@ h2{font-size:20px;margin:0;font-weight:600}
     </section>
   </div>
 </main>
+
+<!-- تشغيل الموقع دون إنترنت -->
 <script>
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(console.error));
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js")
+      .catch(console.error);
+  });
 }
 </script>
+
+<!-- Firebase و Firestore -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAbqEvfTbjYQAQzvU0twDWth4xsPhMPceM",
+  authDomain: "masahat-barnamg.firebaseapp.com",
+  projectId: "masahat-barnamg",
+  storageBucket: "masahat-barnamg.firebasestorage.app",
+  messagingSenderId: "355031907859",
+  appId: "1:355031907:web:19d85ebad01f75a29489e6",
+  measurementId: "G-0F69L5CDQ4"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// اختبار الاتصال
+try {
+  await setDoc(doc(db, "connection_test", "status"), {
+    connected: true,
+    checkedAt: serverTimestamp()
+  });
+
+  console.log("Firebase connected successfully!");
+} catch (error) {
+  console.error("Firebase connection failed:", error);
+}
+</script>
+</body>
+</html>
+
 </body>
 </html>
