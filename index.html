@@ -97,12 +97,18 @@ input[type="date"]{color:var(--ink);background:#202a39;border:1px solid var(--ed
 .stat-note{font-size:11px;color:var(--muted);margin-top:5px}
 .chart-wrap{margin-top:20px}
 .chart-title{font-size:15px;font-weight:bold;margin-bottom:14px}
-.week-chart{height:150px;display:grid;grid-template-columns:repeat(7,1fr);gap:10px;align-items:end;border-bottom:1px solid var(--edge);padding:0 4px}
-.chart-day{height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:7px;min-width:0}
-.bar-area{height:112px;width:100%;display:flex;align-items:flex-end;justify-content:center}
-.bar{width:min(28px,70%);min-height:3px;border-radius:7px 7px 2px 2px;background:linear-gradient(180deg,var(--aqua),#477e9a)}
-.bar-percent{font-size:10px;color:var(--muted)}
-.day-label{font-size:11px;color:var(--muted);padding-bottom:8px}
+.chart-legend{display:flex;flex-wrap:wrap;gap:10px 18px;margin:0 0 14px}
+.legend-item{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px}
+.legend-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.line-chart-scroll{width:100%;overflow-x:auto;overflow-y:hidden;border:1px solid var(--edge);border-radius:14px;background:rgba(5,9,15,.22);direction:ltr;scrollbar-width:thin;scrollbar-color:#526276 #182130}
+.line-chart-scroll svg{display:block;max-width:none}
+.chart-hint{font-size:11px;color:var(--muted);margin-top:9px}
+.chart-grid{stroke:rgba(255,255,255,.11);stroke-width:1}
+.chart-week-line{stroke:rgba(255,255,255,.25);stroke-width:1;stroke-dasharray:4 5}
+.chart-axis{fill:#a7afbd;font-size:11px}
+.chart-date{fill:#c1c8d3;font-size:10px}
+.chart-series{fill:none;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.chart-point{stroke:#111925;stroke-width:1.5}
 .status-line{font-size:12px;color:var(--muted);min-height:18px;margin-top:14px}
 .status-line.error{color:#ff9b79}
 @media(max-width:760px){
@@ -122,7 +128,6 @@ input[type="date"]{color:var(--ink);background:#202a39;border:1px solid var(--ed
  .stat-grid{grid-template-columns:1fr}
  .stat{display:flex;justify-content:space-between;align-items:center;gap:10px}
  .stat-label{margin:0}.stat-note{display:none}
- .week-chart{gap:5px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -190,8 +195,12 @@ input[type="date"]{color:var(--ink);background:#202a39;border:1px solid var(--ed
       <div class="stat"><div class="stat-label">مهام اليوم المنجزة</div><div class="stat-value" id="todayStat">0 / 11</div><div class="stat-note">يتغير عند تحديد المهام</div></div>
     </div>
     <div class="chart-wrap">
-      <div class="chart-title">آخر سبعة أيام</div>
-      <div class="week-chart" id="weekChart" aria-label="رسم إنجاز آخر سبعة أيام"></div>
+      <div class="chart-title">مسارات التقدّم اليومية</div>
+      <div class="chart-legend" id="chartLegend"></div>
+      <div class="line-chart-scroll" id="lineChartScroll" tabindex="0" aria-label="مخطط تقدّم قابل للسحب أفقياً">
+        <div id="progressLineChart"></div>
+      </div>
+      <div class="chart-hint">اسحب المخطط أفقياً لاستعراض الأسابيع والأيام السابقة.</div>
     </div>
     <div class="status-line" id="saveStatus" role="status" aria-live="polite">جارٍ الاتصال بقاعدة البيانات...</div>
   </section>
@@ -339,32 +348,85 @@ async function refreshStatistics() {
   }
 }
 function renderWeekChart(records, now) {
-  const chart = document.getElementById("weekChart");
-  chart.replaceChildren();
+  const chart = document.getElementById("progressLineChart");
+  const legend = document.getElementById("chartLegend");
+  const scroll = document.getElementById("lineChartScroll");
+
+  // كل مسار يمثل مادة منفردة أو مجموعة مواد، ومجموع قيم المجموعة = 1.
+  const tracks = [
+    { name: "الإنجليزية والفرنسية", ids: ["english", "french"], color: "#64d7c5" },
+    { name: "القراءة والكتاب ومواطن سعيد ولوحة المفاتيح", ids: ["reading", "book", "citizen", "keyboard"], color: "#f0c36c" },
+    { name: "الشريعة والرياضيات", ids: ["sharia", "math"], color: "#ff9b79" },
+    { name: "الفلسفة", ids: ["philosophy"], color: "#b7a0ff" },
+    { name: "تاريخ وجغرافيا", ids: ["history"], color: "#84b3ff" },
+    { name: "اللغة العربية", ids: ["arabic"], color: "#f28bb5" }
+  ];
+
+  legend.innerHTML = tracks.map(track =>
+    `<span class="legend-item"><i class="legend-dot" style="background:${track.color}"></i>${track.name}</span>`
+  ).join("");
+
   const recordMap = new Map(records.map(item => [item.date, item]));
-  const labels = ["أح", "إث", "ث", "أر", "خ", "ج", "س"];
-  for (let offset = 6; offset >= 0; offset--) {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+  const dates = records.map(item => item.date).filter(Boolean).sort();
+  const earliest = dates.length ? dateFromString(dates[0]) : new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const start = new Date(earliest.getFullYear(), earliest.getMonth(), earliest.getDate());
+  // ابدأ من أول يوم في الأسبوع حتى تكون حدود الأسابيع واضحة.
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  const finish = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dayCount = Math.max(7, Math.floor((finish - start) / 86400000) + 1);
+  const step = 76, left = 48, right = 24, top = 24, bottom = 52;
+  const plotHeight = 230;
+  const width = left + right + (dayCount - 1) * step;
+  const height = top + plotHeight + bottom;
+  const xAt = index => left + index * step;
+  const yAt = value => top + (1 - value) * plotHeight;
+  const parts = [];
+
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="مخطط خطي لمسارات الإنجاز اليومية">`);
+
+  // خطوط مستويات الإنجاز على المحور العمودي.
+  [0, .25, .5, .75, 1].forEach(value => {
+    const y = yAt(value);
+    parts.push(`<line class="chart-grid" x1="${left}" y1="${y}" x2="${width-right}" y2="${y}"/>`);
+    parts.push(`<text class="chart-axis" x="${left-10}" y="${y+4}" text-anchor="end">${Math.round(value*100)}%</text>`);
+  });
+
+  for (let i = 0; i < dayCount; i++) {
+    const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const key = localDateString(day);
-    const count = countDone((recordMap.get(key) || {}).completed || {});
-    const percent = Math.round(count / taskIds.length * 100);
-    const col = document.createElement("div");
-    col.className = "chart-day";
-    const pct = document.createElement("span");
-    pct.className = "bar-percent";
-    pct.textContent = `${percent}%`;
-    const area = document.createElement("div");
-    area.className = "bar-area";
-    const bar = document.createElement("div");
-    bar.className = "bar";
-    bar.style.height = `${Math.max(3, percent)}%`;
-    bar.title = `${key}: ${count} من ${taskIds.length}`;
-    area.append(bar);
-    const label = document.createElement("span");
-    label.className = "day-label";
-    label.textContent = labels[day.getDay()];
-    col.append(pct, area, label);
-    chart.append(col);
+    const x = xAt(i);
+    if (i % 7 === 0) {
+      parts.push(`<line class="chart-week-line" x1="${x}" y1="${top}" x2="${x}" y2="${top+plotHeight+7}"/>`);
+      parts.push(`<text class="chart-axis" x="${x+5}" y="13">أسبوع ${Math.floor(i/7)+1}</text>`);
+    }
+    // تاريخ اليوم أسفل المحور الأفقي.
+    parts.push(`<text class="chart-date" x="${x}" y="${top+plotHeight+25}" text-anchor="middle">${day.getDate()}/${day.getMonth()+1}</text>`);
+  }
+
+  tracks.forEach(track => {
+    const points = [];
+    for (let i = 0; i < dayCount; i++) {
+      const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      const key = localDateString(day);
+      const completedForDay = (recordMap.get(key) || {}).completed || {};
+      const done = track.ids.filter(id => completedForDay[id] === true).length;
+      const value = done / track.ids.length;
+      points.push([xAt(i), yAt(value)]);
+    }
+    const path = points.map((point, index) => `${index === 0 ? "M" : "L"} ${point[0]} ${point[1]}`).join(" ");
+    parts.push(`<path class="chart-series" stroke="${track.color}" d="${path}"/>`);
+    points.forEach(point => {
+      parts.push(`<circle class="chart-point" cx="${point[0]}" cy="${point[1]}" r="3.5" fill="${track.color}"/>`);
+    });
+  });
+
+  parts.push("</svg>");
+  chart.innerHTML = parts.join("");
+
+  // عند فتح الصفحة ابدأ من أحدث الأيام، ويمكن السحب يساراً إلى الماضي.
+  if (!scroll.dataset.positioned) {
+    scroll.scrollLeft = scroll.scrollWidth;
+    scroll.dataset.positioned = "true";
   }
 }
 taskElements.forEach(el => {
