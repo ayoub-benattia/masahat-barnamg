@@ -101,7 +101,8 @@ input[type="date"]{color:var(--ink);background:#202a39;border:1px solid var(--ed
 .legend-item{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px}
 .legend-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
 .line-chart-scroll{width:100%;overflow-x:auto;overflow-y:hidden;border:1px solid var(--edge);border-radius:14px;background:rgba(5,9,15,.22);direction:ltr;scrollbar-width:thin;scrollbar-color:#526276 #182130}
-.line-chart-scroll svg{display:block;max-width:none}
+.chart-canvas-inner{height:310px;min-width:100%;position:relative}
+.chart-canvas-inner canvas{display:block}
 .chart-hint{font-size:11px;color:var(--muted);margin-top:9px}
 .chart-grid{stroke:rgba(255,255,255,.11);stroke-width:1}
 .chart-week-line{stroke:rgba(255,255,255,.25);stroke-width:1;stroke-dasharray:4 5}
@@ -198,7 +199,7 @@ input[type="date"]{color:var(--ink);background:#202a39;border:1px solid var(--ed
       <div class="chart-title">مسارات التقدّم اليومية</div>
       <div class="chart-legend" id="chartLegend"></div>
       <div class="line-chart-scroll" id="lineChartScroll" tabindex="0" aria-label="مخطط تقدّم قابل للسحب أفقياً">
-        <div id="progressLineChart"></div>
+        <div class="chart-canvas-inner" id="chartCanvasInner"><canvas id="progressLineChart"></canvas></div>
       </div>
       <div class="chart-hint">القيم على المحور العمودي تمثل مقدار الإنجاز الفعلي لكل مسار. اسحب أفقياً لاستعراض الأيام والأسابيع السابقة.</div>
     </div>
@@ -213,6 +214,8 @@ if ("serviceWorker" in navigator) {
   });
 }
 </script>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -347,12 +350,14 @@ async function refreshStatistics() {
     setStatus(`تعذر تحديث الإحصاءات: ${error.message}`, true);
   }
 }
+let progressChart = null;
+
 function renderWeekChart(records, now) {
-  const chart = document.getElementById("progressLineChart");
+  const canvas = document.getElementById("progressLineChart");
   const legend = document.getElementById("chartLegend");
   const scroll = document.getElementById("lineChartScroll");
+  const inner = document.getElementById("chartCanvasInner");
 
-  // كل مسار يمثل مادة منفردة أو مجموعة مواد، ومجموع قيم المجموعة = 1.
   const tracks = [
     { name: "الإنجليزية والفرنسية", ids: ["english", "french"], color: "#64d7c5" },
     { name: "القراءة والكتاب ومواطن سعيد ولوحة المفاتيح", ids: ["reading", "book", "citizen", "keyboard"], color: "#f0c36c" },
@@ -367,79 +372,101 @@ function renderWeekChart(records, now) {
   ).join("");
 
   const recordMap = new Map(records.map(item => [item.date, item]));
-  const dates = records.map(item => item.date).filter(Boolean).sort();
-  const earliest = dates.length ? dateFromString(dates[0]) : new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const savedDates = records.map(item => item.date).filter(Boolean).sort();
+  const earliest = savedDates.length
+    ? dateFromString(savedDates[0])
+    : new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
   const start = new Date(earliest.getFullYear(), earliest.getMonth(), earliest.getDate());
-  // ابدأ من أول يوم في الأسبوع حتى تكون حدود الأسابيع واضحة.
   start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
   const finish = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dayCount = Math.max(7, Math.floor((finish - start) / 86400000) + 1);
-  const step = 76, left = 48, right = 24, top = 24, bottom = 52;
-  const plotHeight = 230;
-  const width = left + right + (dayCount - 1) * step;
-  const height = top + plotHeight + bottom;
-  const xAt = index => left + index * step;
-  const yAt = value => top + (1 - value) * plotHeight;
-  const parts = [];
-
-  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="مخطط خطي لمسارات الإنجاز اليومية">`);
-
-  // مستويات المحور مشتقة من أصغر قيمة ممكنة لعلامة إنجاز في أي مسار.
-  // تظهر كقيم فعلية: 0، 0.25، 0.5، 0.75، 1 بدلاً من نسب مئوية عامة.
-  const axisStep = 0.25;
-  for (let value = 0; value <= 1.0001; value += axisStep) {
-    const rounded = Math.round(value * 100) / 100;
-    const y = yAt(rounded);
-    const label = rounded === 0 ? "0" : rounded === 1 ? "1" : String(rounded);
-    parts.push(`<line class="chart-grid" x1="${left}" y1="${y}" x2="${width-right}" y2="${y}"/>`);
-    parts.push(`<text class="chart-axis" x="${left-10}" y="${y+4}" text-anchor="end">${label}</text>`);
-  }
-  parts.push(`<text class="chart-axis" x="${left-8}" y="${top-9}" text-anchor="end">القيمة</text>`);
+  const labels = [];
+  const datasets = tracks.map(track => ({
+    label: track.name,
+    data: [],
+    borderColor: track.color,
+    backgroundColor: track.color,
+    borderWidth: 3,
+    pointRadius: context => context.dataIndex === dayCount - 1 ? 5 : 2.5,
+    pointHoverRadius: 7,
+    pointBorderWidth: 2,
+    pointBorderColor: "#111925",
+    pointBackgroundColor: track.color,
+    tension: 0.36,
+    cubicInterpolationMode: "monotone",
+    spanGaps: false,
+    fill: false
+  }));
 
   for (let i = 0; i < dayCount; i++) {
     const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const key = localDateString(day);
-    const x = xAt(i);
-    if (i % 7 === 0) {
-      parts.push(`<line class="chart-week-line" x1="${x}" y1="${top}" x2="${x}" y2="${top+plotHeight+7}"/>`);
-      parts.push(`<text class="chart-axis" x="${x+5}" y="13">أسبوع ${Math.floor(i/7)+1}</text>`);
-    }
-    // تاريخ اليوم أسفل المحور الأفقي.
-    parts.push(`<text class="chart-date" x="${x}" y="${top+plotHeight+25}" text-anchor="middle">${day.getDate()}/${day.getMonth()+1}</text>`);
-  }
-
-  tracks.forEach(track => {
-    const points = [];
-    for (let i = 0; i < dayCount; i++) {
-      const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-      const key = localDateString(day);
-      let completedForDay = (recordMap.get(key) || {}).completed || {};
-      // استخدم حالة المربعات الحالية مباشرة لليوم، حتى لا يتأخر طرف الخط عن آخر علامة صح.
-      if (key === today) completedForDay = completed;
-      const done = track.ids.filter(id => completedForDay[id] === true).length;
-      const value = done / track.ids.length;
-      points.push([xAt(i), yAt(value), value, key]);
-    }
-    const path = points.map((point, index) => `${index === 0 ? "M" : "L"} ${point[0]} ${point[1]}`).join(" ");
-    parts.push(`<path class="chart-series" stroke="${track.color}" d="${path}"/>`);
-    // نقاط الأيام عادية، أما نقطة اليوم الأخير فتُبرز ويقف عندها الخط دون سهم أو امتداد للصفر.
-    points.forEach((point, index) => {
-      const isLast = index === points.length - 1;
-      const radius = isLast ? 6 : 3.2;
-      parts.push(`<circle class="chart-point" cx="${point[0]}" cy="${point[1]}" r="${radius}" fill="${track.color}"/>`);
-      if (isLast) {
-        parts.push(`<circle cx="${point[0]}" cy="${point[1]}" r="10" fill="none" stroke="${track.color}" stroke-opacity=".38" stroke-width="2"/>`);
-        parts.push(`<text class="chart-date" x="${point[0]}" y="${point[1]-14}" text-anchor="middle" fill="${track.color}">${point[2].toFixed(2).replace(/0+$/,"").replace(/\.$/,"")}</text>`);
+    labels.push(`${day.getDate()}/${day.getMonth() + 1}`);
+    let completedForDay = (recordMap.get(key) || {}).completed;
+    if (!completedForDay && key === today) completedForDay = completed;
+    tracks.forEach((track, index) => {
+      if (!completedForDay) {
+        datasets[index].data.push(null);
+      } else {
+        const done = track.ids.filter(id => completedForDay[id] === true).length;
+        datasets[index].data.push(done / track.ids.length);
       }
     });
+  }
+
+  const pxPerDay = 82;
+  const chartWidth = Math.max(scroll.clientWidth - 2, dayCount * pxPerDay);
+  inner.style.width = `${chartWidth}px`;
+  inner.style.height = "310px";
+  if (progressChart) progressChart.destroy();
+
+  progressChart = new Chart(canvas, {
+    type: "line",
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 350 },
+      interaction: { mode: "index", intersect: false },
+      layout: { padding: { top: 18, right: 18, left: 8, bottom: 8 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: "#202a39", titleColor: "#fff", bodyColor: "#e8edf4",
+          borderColor: "rgba(255,255,255,.15)", borderWidth: 1, padding: 12,
+          callbacks: {
+            label(context) {
+              const value = context.parsed.y;
+              return value === null ? `${context.dataset.label}: لا توجد بيانات` :
+                `${context.dataset.label}: ${Number(value.toFixed(2))} من 1`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: "rgba(255,255,255,.07)", drawTicks: false },
+          border: { color: "rgba(255,255,255,.14)" },
+          ticks: { color: "#a7afbd", maxRotation: 0, autoSkip: true, maxTicksLimit: Math.max(5, Math.floor(chartWidth / 75)) },
+          title: { display: true, text: "الأيام", color: "#a7afbd", padding: 8 }
+        },
+        y: {
+          min: 0, max: 1,
+          grid: { color: "rgba(255,255,255,.09)" },
+          border: { display: false },
+          ticks: {
+            stepSize: 0.25, color: "#a7afbd",
+            callback(value) { return Number(value).toFixed(2).replace(/0+$/, "").replace(/\.$/, ""); }
+          },
+          title: { display: true, text: "قيمة الإنجاز", color: "#a7afbd" }
+        }
+      }
+    }
   });
 
-  parts.push("</svg>");
-  chart.innerHTML = parts.join("");
-
-  // عند فتح الصفحة ابدأ من أحدث الأيام، ويمكن السحب يساراً إلى الماضي.
   if (!scroll.dataset.positioned) {
-    scroll.scrollLeft = scroll.scrollWidth;
+    requestAnimationFrame(() => { scroll.scrollLeft = scroll.scrollWidth; });
     scroll.dataset.positioned = "true";
   }
 }
