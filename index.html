@@ -85,8 +85,6 @@ h2{font-size:20px;margin:0;font-weight:600}
 .dashboard{margin-top:20px;padding:24px;border:1px solid var(--edge);border-radius:24px;background:linear-gradient(145deg,rgba(28,37,53,.94),rgba(17,24,36,.96))}
 .dash-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .dash-head h2{font-size:20px}
-.date-control{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
-input[type="date"]{color:var(--ink);background:#202a39;border:1px solid var(--edge);padding:9px 11px;border-radius:10px;font:inherit}
 .today-progress{margin-bottom:18px}
 .progress-label{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:13px;margin-bottom:9px}
 .progress-track{height:10px;border-radius:20px;background:rgba(255,255,255,.08);overflow:hidden}
@@ -102,27 +100,16 @@ input[type="date"]{color:var(--ink);background:#202a39;border:1px solid var(--ed
 .chart-title{font-size:15px;font-weight:bold}
 .chart-badge{font-size:12px;color:var(--sun);background:rgba(240,195,108,.12);padding:4px 10px;border-radius:99px;border:1px solid rgba(240,195,108,.25)}
 .chart-shell{
-  display:flex;align-items:stretch;
   border:1px solid var(--edge);border-radius:16px;
   background:rgba(5,9,15,.28);overflow:hidden;
   direction:ltr;
 }
-.y-axis-fixed{
-  flex:0 0 46px;height:300px;
-  background:rgba(13,19,29,.95);
-  border-right:1px solid rgba(255,255,255,.08);
-  z-index:2;
-}
 .line-chart-scroll{
-  flex:1;overflow-x:auto;overflow-y:hidden;
+  width:100%;overflow-x:auto;overflow-y:hidden;
   scrollbar-width:thin;scrollbar-color:#526276 #182130;
 }
 .chart-canvas-inner{height:300px;min-width:100%;position:relative}
 .chart-canvas-inner canvas{display:block}
-.chart-hint{font-size:11px;color:var(--muted);margin-top:9px}
-
-.status-line{font-size:12px;color:var(--muted);min-height:18px;margin-top:14px}
-.status-line.error{color:#ff9b79}
 
 @media(max-width:760px){
  .page{width:calc(100% - 28px);padding:32px 0 45px}
@@ -194,9 +181,6 @@ input[type="date"]{color:var(--ink);background:#202a39;border:1px solid var(--ed
   <section class="dashboard" aria-labelledby="dashboardTitle">
     <div class="dash-head">
       <h2 id="dashboardTitle">متابعة الإنجاز</h2>
-      <label class="date-control">عرض سجل يوم:
-        <input type="date" id="selectedDate">
-      </label>
     </div>
     <div class="today-progress">
       <div class="progress-label"><span id="progressText">إنجاز اليوم</span><strong id="progressCount">0% (0 / 10)</strong></div>
@@ -209,18 +193,15 @@ input[type="date"]{color:var(--ink);background:#202a39;border:1px solid var(--ed
     </div>
     <div class="chart-wrap">
       <div class="chart-header">
-        <div class="chart-title">منحنى التقدّم اليومي المتصل</div>
-        <span class="chart-badge" id="windowBadge">عرض 7 أيام</span>
+        <div class="chart-title">منحنى التقدم</div>
+        <span class="chart-badge" id="windowBadge">نافذة أسبوع (7 أيام)</span>
       </div>
       <div class="chart-shell">
-        <canvas class="y-axis-fixed" id="yAxisCanvas" width="46" height="300"></canvas>
         <div class="line-chart-scroll" id="lineChartScroll" tabindex="0" aria-label="مخطط تقدّم قابل للسحب أفقياً">
           <div class="chart-canvas-inner" id="chartCanvasInner"><canvas id="progressLineChart"></canvas></div>
         </div>
       </div>
-      <div class="chart-hint">كل نقطة تمثّل يوماً واحداً من 100%. اسحب الشريط أفقياً لاستعراض الأسابيع السابقة.</div>
     </div>
-    <div class="status-line" id="saveStatus" role="status" aria-live="polite">جارٍ الاتصال بقاعدة البيانات...</div>
   </section>
 </main>
 
@@ -254,7 +235,6 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const TASKS_COLLECTION = "daily_progress";
 
-// الأوزان الرسمية لكل مادة (المجموع = 10 نقاط = 100%)
 const TASK_WEIGHTS = {
   philosophy: 2,
   arabic: 2,
@@ -272,11 +252,8 @@ const MAX_SCORE = 10;
 
 const taskElements = [...document.querySelectorAll("[data-task-id]")];
 const taskIds = taskElements.map(el => el.dataset.taskId);
-const selectedDate = document.getElementById("selectedDate");
-const saveStatus = document.getElementById("saveStatus");
 const today = localDateString(new Date());
 
-let activeDate = today;
 let completed = {};
 let cachedRecords = [];
 let loading = false;
@@ -310,12 +287,7 @@ function calculateScore(map) {
 }
 
 function calculatePercent(map) {
-  return Math.round((calculateScore(map) / MAX_SCORE) * 1000) / 10; // دقة برقم عشري واحد عند الحاجة مثل 7.5%
-}
-
-function setStatus(message, isError = false) {
-  saveStatus.textContent = message;
-  saveStatus.classList.toggle("error", isError);
+  return Math.round((calculateScore(map) / MAX_SCORE) * 1000) / 10;
 }
 
 function renderTasks() {
@@ -333,40 +305,33 @@ function renderTasks() {
   document.getElementById("todayStat").textContent = `${score} / ${MAX_SCORE}`;
   document.querySelector("#todayStat + .stat-note").textContent = `المهام المنجزة: ${doneTasks} من ${taskIds.length}`;
   document.getElementById("progressFill").style.width = `${Math.min(100, percent)}%`;
-  document.getElementById("progressText").textContent =
-    activeDate === today ? `إنجاز اليوم (${percent}%)` : `إنجاز ${activeDate} (${percent}%)`;
+  document.getElementById("progressText").textContent = `إنجاز اليوم (${percent}%)`;
 }
 
-async function loadDate(dateString) {
+async function loadToday() {
   loading = true;
-  activeDate = dateString;
   completed = {};
   renderTasks();
-  setStatus("جارٍ تحميل سجل هذا اليوم...");
   try {
-    const snapshot = await getDoc(doc(db, TASKS_COLLECTION, dateString));
+    const snapshot = await getDoc(doc(db, TASKS_COLLECTION, today));
     if (snapshot.exists()) {
       const data = snapshot.data();
       completed = data.completed && typeof data.completed === "object" ? data.completed : {};
     }
     renderTasks();
     if (cachedRecords.length) renderProgressChart(cachedRecords, new Date());
-    setStatus(activeDate === today ? "تم تحميل سجل اليوم." : `تم تحميل سجل ${activeDate}.`);
   } catch (error) {
     console.error("تعذر تحميل سجل اليوم:", error);
-    setStatus(`تعذر تحميل البيانات: ${error.message}`, true);
   } finally {
     loading = false;
   }
 }
 
-async function saveCurrentDate() {
-  const dateToSave = activeDate;
+async function saveToday() {
   const snapshotToSave = { ...completed };
-  setStatus("جارٍ حفظ إنجازاتك...");
   saveQueue = saveQueue.then(() =>
-    setDoc(doc(db, TASKS_COLLECTION, dateToSave), {
-      date: dateToSave,
+    setDoc(doc(db, TASKS_COLLECTION, today), {
+      date: today,
       completed: snapshotToSave,
       score: calculateScore(snapshotToSave),
       updatedAt: serverTimestamp()
@@ -374,11 +339,9 @@ async function saveCurrentDate() {
   );
   try {
     await saveQueue;
-    if (activeDate === dateToSave) setStatus("تم حفظ إنجازاتك تلقائياً.");
     await refreshStatistics();
   } catch (error) {
     console.error("فشل حفظ الإنجاز:", error);
-    setStatus(`لم يتم الحفظ: ${error.message}`, true);
   }
 }
 
@@ -414,30 +377,7 @@ async function refreshStatistics() {
     renderProgressChart(cachedRecords, now);
   } catch (error) {
     console.error("تعذر تحميل الإحصاءات:", error);
-    setStatus(`تعذر تحديث الإحصاءات: ${error.message}`, true);
   }
-}
-
-// رسم محور النسب المئوية الثابت على اليسار (100%, 75%, 50%, 25%, 0%) حتى أثناء السحب الأفقي
-function drawFixedYAxis(topPad, bottomPad, height) {
-  const yCanvas = document.getElementById("yAxisCanvas");
-  const dpr = window.devicePixelRatio || 1;
-  yCanvas.width = 46 * dpr;
-  yCanvas.height = height * dpr;
-  const ctx = yCanvas.getContext("2d");
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, 46, height);
-
-  ctx.fillStyle = "#a7afbd";
-  ctx.font = "11px Tahoma, Arial, sans-serif";
-  ctx.textAlign = "right";
-  ctx.textBaseline = "middle";
-
-  const plotHeight = height - topPad - bottomPad;
-  [100, 75, 50, 25, 0].forEach(val => {
-    const y = topPad + plotHeight * (1 - val / 100);
-    ctx.fillText(`${val}%`, 40, y);
-  });
 }
 
 let progressChart = null;
@@ -448,7 +388,6 @@ function renderProgressChart(records, now) {
   const inner = document.getElementById("chartCanvasInner");
   const badge = document.getElementById("windowBadge");
 
-  // تحديد عدد الأيام الظاهرة في الشاشة: 7 أيام للهاتف و 14 يوم للحاسوب
   const isMobile = window.innerWidth <= 760;
   const visibleDays = isMobile ? 7 : 14;
   badge.textContent = isMobile ? "نافذة أسبوع (7 أيام)" : "نافذة أسبوعين (14 يوماً)";
@@ -460,7 +399,6 @@ function renderProgressChart(records, now) {
     : new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
   const start = new Date(earliest.getFullYear(), earliest.getMonth(), earliest.getDate());
-  // البداية من أول يوم في ذلك الأسبوع (الإثنين)
   start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
   const finish = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dayCount = Math.max(visibleDays, Math.floor((finish - start) / 86400000) + 1);
@@ -471,14 +409,13 @@ function renderProgressChart(records, now) {
   for (let i = 0; i < dayCount; i++) {
     const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const key = localDateString(day);
-    // عرض رقم اليوم في الأسفل (وإضافة الشهر في اليوم الأول أو عند بداية شهر جديد)
     const label = (i === 0 || day.getDate() === 1)
       ? `${day.getDate()}/${day.getMonth() + 1}`
       : `${day.getDate()}`;
     labels.push(label);
 
     let completedForDay = (recordMap.get(key) || {}).completed;
-    if (key === activeDate) completedForDay = completed;
+    if (key === today) completedForDay = completed;
 
     if (!completedForDay && day > finish) {
       dataPoints.push(null);
@@ -496,7 +433,6 @@ function renderProgressChart(records, now) {
 
   const topPad = 20;
   const bottomPad = 32;
-  drawFixedYAxis(topPad, bottomPad, 300);
 
   if (progressChart) progressChart.destroy();
 
@@ -574,7 +510,7 @@ function renderProgressChart(records, now) {
           border: { display: false },
           ticks: {
             stepSize: 25,
-            display: false // مخفي هنا لأنه مرسوم بشكل ثابت على اليسار
+            display: false
           }
         }
       }
@@ -594,15 +530,8 @@ taskElements.forEach(el => {
     el.classList.toggle("done", event.target.checked);
     renderTasks();
     if (cachedRecords.length) renderProgressChart(cachedRecords, new Date());
-    saveCurrentDate();
+    saveToday();
   });
-});
-
-selectedDate.max = today;
-selectedDate.value = today;
-selectedDate.addEventListener("change", () => {
-  if (!selectedDate.value) return;
-  loadDate(selectedDate.value);
 });
 
 window.addEventListener("resize", () => {
@@ -610,11 +539,10 @@ window.addEventListener("resize", () => {
 });
 
 try {
-  await loadDate(today);
+  await loadToday();
   await refreshStatistics();
 } catch (error) {
   console.error("Firebase initialization error:", error);
-  setStatus(`حدث خطأ في الاتصال: ${error.message}`, true);
 }
 </script>
 </body>
