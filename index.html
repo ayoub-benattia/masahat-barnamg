@@ -75,6 +75,7 @@ h2{font-size:20px;margin:0;font-weight:600}
 .afternoon{--accent:var(--coral);--wash:rgba(255,155,121,.11)}
 .maghrib{--accent:var(--lilac);--wash:rgba(183,160,255,.11)}
 .night{--accent:var(--sky);--wash:rgba(132,179,255,.11)}
+.procrastination-period{--accent:#ff626b;--wash:rgba(255,98,107,.12)}
 .period.wide{grid-column:1/-1;min-height:185px}
 .period.wide .cards{grid-template-columns:repeat(3,1fr)}
 .period.wide .task{min-height:80px}
@@ -175,6 +176,11 @@ h2{font-size:20px;margin:0;font-weight:600}
       <div class="period-head"><span class="index">05</span><h2>العشاء</h2><span class="head-line"></span></div>
       <div class="cards"><label class="task" data-task-id="keyboard"><span class="task-name">فلسفة / برمجة</span><input class="task-check" type="checkbox" aria-label="إنجاز الفلسفة والبرمجة"></label></div>
     </section>
+
+    <section class="period procrastination-period single">
+      <div class="period-head"><span class="index">06</span><h2>مؤشر التسويف</h2><span class="head-line"></span></div>
+      <div class="cards"><label class="task" data-task-id="procrastination"><span class="task-name">تسويف</span><input class="task-check" type="checkbox" aria-label="تسجيل التسويف لهذا اليوم"></label></div>
+    </section>
   </div>
 
   <section class="dashboard" aria-labelledby="dashboardTitle">
@@ -249,7 +255,7 @@ const TASK_WEIGHTS = {
 const MAX_SCORE = 10;
 
 const taskElements = [...document.querySelectorAll("[data-task-id]")];
-const taskIds = taskElements.map(el => el.dataset.taskId);
+const taskIds = taskElements.map(el => el.dataset.taskId).filter(id => id !== "procrastination");
 const today = localDateString(new Date());
 
 let completed = {};
@@ -403,6 +409,7 @@ function renderProgressChart(records, now) {
 
   const labels = [];
   const dataPoints = [];
+  const pointColors = [];
 
   for (let i = 0; i < dayCount; i++) {
     const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
@@ -417,8 +424,10 @@ function renderProgressChart(records, now) {
 
     if (!completedForDay && day > finish) {
       dataPoints.push(null);
+      pointColors.push("#f0c36c");
     } else {
       dataPoints.push(calculatePercent(completedForDay || {}));
+      pointColors.push(completedForDay?.procrastination === true ? "#ff626b" : "#f0c36c");
     }
   }
 
@@ -453,7 +462,7 @@ function renderProgressChart(records, now) {
         pointHoverRadius: 7,
         pointBorderWidth: 2,
         pointBorderColor: "#111925",
-        pointBackgroundColor: "#f0c36c",
+        pointBackgroundColor: pointColors,
         tension: 0.18,
         spanGaps: true,
         fill: true
@@ -485,7 +494,11 @@ function renderProgressChart(records, now) {
               const val = context.parsed.y;
               if (val === null) return "لا توجد بيانات";
               const pts = Math.round((val / 100) * MAX_SCORE * 100) / 100;
-              return `الإنجاز: ${val}% (${pts} من ${MAX_SCORE})`;
+              const hoveredDate = localDateString(new Date(start.getFullYear(), start.getMonth(), start.getDate() + context.dataIndex));
+              const dayData = (recordMap.get(hoveredDate) || {}).completed;
+              const dayCompleted = hoveredDate === today ? completed : dayData;
+              const procrastinationNote = dayCompleted?.procrastination === true ? " • تسويف" : "";
+              return `الإنجاز: ${val}% (${pts} من ${MAX_SCORE})${procrastinationNote}`;
             }
           }
         }
