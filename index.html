@@ -143,7 +143,7 @@ h2{font-size:20px;margin:0;font-weight:600}
     <section class="period morning">
       <div class="period-head"><span class="index">01</span><h2>الصباح</h2><span class="head-line"></span></div>
       <div class="cards">
-        <label class="task" data-task-id="reading"><span class="task-name">قراءة</span><input class="task-check" type="checkbox" aria-label="إنجاز القراءة"></label>
+        <label class="task" data-task-id="reading"><span class="task-name">كتاب</span><input class="task-check" type="checkbox" aria-label="إنجاز الكتاب"></label>
         <label class="task" data-task-id="philosophy"><span class="task-name">فلسفة</span><span class="time">2h</span><input class="task-check" type="checkbox" aria-label="إنجاز الفلسفة"></label>
         <label class="task" data-task-id="sharia"><span class="task-name">شريعة</span><span class="time">0.5h</span><input class="task-check" type="checkbox" aria-label="إنجاز الشريعة"></label>
       </div>
@@ -152,7 +152,6 @@ h2{font-size:20px;margin:0;font-weight:600}
     <section class="period noon">
       <div class="period-head"><span class="index">02</span><h2>الظهيرة</h2><span class="head-line"></span></div>
       <div class="cards">
-        <label class="task" data-task-id="book"><span class="task-name">كتاب</span><input class="task-check" type="checkbox" aria-label="إنجاز الكتاب"></label>
         <label class="task" data-task-id="history"><span class="task-name">تاريخ وجغرافيا</span><span class="time">0.5h</span><input class="task-check" type="checkbox" aria-label="إنجاز التاريخ والجغرافيا"></label>
         <label class="task" data-task-id="arabic"><span class="task-name">اللغة العربية</span><span class="time">1h</span><input class="task-check" type="checkbox" aria-label="إنجاز اللغة العربية"></label>
       </div>
@@ -169,12 +168,12 @@ h2{font-size:20px;margin:0;font-weight:600}
 
     <section class="period maghrib single">
       <div class="period-head"><span class="index">04</span><h2>المغرب</h2><span class="head-line"></span></div>
-      <div class="cards"><label class="task" data-task-id="citizen"><span class="task-name">مواطن سعيد</span><input class="task-check" type="checkbox" aria-label="إنجاز مواطن سعيد"></label></div>
+      <div class="cards"><label class="task" data-task-id="citizen"><span class="task-name">إيذيسيس</span><input class="task-check" type="checkbox" aria-label="إنجاز إيذيسيس"></label></div>
     </section>
 
     <section class="period night single">
       <div class="period-head"><span class="index">05</span><h2>العشاء</h2><span class="head-line"></span></div>
-      <div class="cards"><label class="task" data-task-id="keyboard"><span class="task-name">لوحة المفاتيح</span><input class="task-check" type="checkbox" aria-label="إنجاز لوحة المفاتيح"></label></div>
+      <div class="cards"><label class="task" data-task-id="keyboard"><span class="task-name">فلسفة / برمجة</span><input class="task-check" type="checkbox" aria-label="إنجاز الفلسفة والبرمجة"></label></div>
     </section>
   </div>
 
@@ -189,7 +188,7 @@ h2{font-size:20px;margin:0;font-weight:600}
     <div class="stat-grid">
       <div class="stat"><div class="stat-label">إنجاز هذا الأسبوع</div><div class="stat-value" id="weekStat">0%</div><div class="stat-note">معدل النقاط الموزونة للأسبوع</div></div>
       <div class="stat"><div class="stat-label">إنجاز هذا الشهر</div><div class="stat-value" id="monthStat">0%</div><div class="stat-note">معدل النقاط الموزونة للشهر</div></div>
-      <div class="stat"><div class="stat-label">نقاط اليوم المنجزة</div><div class="stat-value" id="todayStat">0 / 10</div><div class="stat-note">المهام: 0 من 11</div></div>
+      <div class="stat"><div class="stat-label">نقاط اليوم المنجزة</div><div class="stat-value" id="todayStat">0 / 10</div><div class="stat-note">المهام: 0 من 10</div></div>
     </div>
     <div class="chart-wrap">
       <div class="chart-header">
@@ -243,8 +242,7 @@ const TASK_WEIGHTS = {
   math: 0.75,
   english: 0.5,
   french: 0.5,
-  reading: 0.5,
-  book: 0.5,
+  reading: 1,
   citizen: 0.5,
   keyboard: 0.5
 };
